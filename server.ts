@@ -1328,6 +1328,16 @@ app.post('/api/billing/confirm', async (req: Request, res: Response) => {
       }
     );
 
+    if (paddleRes.status === 401 || paddleRes.status === 403) {
+      return res.status(202).json({
+        confirmed: false,
+        pending: true,
+        error:
+          'Checkout completed. Waiting for Paddle webhook confirmation to unlock the app automatically...',
+        billing: formatBillingStatus(workspace, token),
+      });
+    }
+
     if (!paddleRes.ok) {
       return res.status(502).json({
         error: 'Unable to verify transaction with Paddle yet. Please retry in a few seconds.',

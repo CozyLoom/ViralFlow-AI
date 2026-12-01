@@ -91,7 +91,21 @@ function formatPaddleErrorMessage(event: PaddleEvent): string {
   return 'Checkout encountered an error. Please verify your Paddle configuration and try again.';
 }
 
-async function waitForPaddleSdk(timeoutMs = 3500): Promise<PaddleGlobal> {
+async function waitForPaddleSdk(timeoutMs = 6000): Promise<PaddleGlobal> {
+  if (window.Paddle && typeof window.Paddle.Initialize === 'function') {
+    return window.Paddle;
+  }
+
+  const existingScript = document.querySelector<HTMLScriptElement>(
+    'script[src*="cdn.paddle.com/paddle/v2/paddle.js"]'
+  );
+  if (!existingScript) {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.paddle.com/paddle/v2/paddle.js';
+    script.async = true;
+    document.head.appendChild(script);
+  }
+
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     if (window.Paddle && typeof window.Paddle.Initialize === 'function') {

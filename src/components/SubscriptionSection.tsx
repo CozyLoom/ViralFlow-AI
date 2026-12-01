@@ -16,11 +16,7 @@ import {
   saveStaticFallbackBilling,
   setWorkspaceToken,
 } from '../utils/api';
-import {
-  PADDLE_CLIENT_TOKEN,
-  PADDLE_PRICE_ID,
-  subscribeWithPaddle,
-} from '../utils/paddle';
+import { subscribeWithPaddle } from '../utils/paddle';
 
 interface SubscriptionSectionProps {
   billing: BillingStatus | null;
@@ -237,60 +233,28 @@ export const SubscriptionSection: React.FC<SubscriptionSectionProps> = ({
 
     try {
       const { workspace: activeBilling, hasBackend } = await ensureWorkspaceReady();
-      let preCreatedTransactionId: string | undefined;
-
-      if (hasBackend) {
-        try {
-          const checkoutRes = await apiFetch('/api/billing/checkout', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              priceId: PADDLE_PRICE_ID,
-              clientEnv: PADDLE_CLIENT_TOKEN.startsWith('test_') ? 'sandbox' : 'live',
-            }),
-          });
-          const checkoutData = await parseApiJson<{
-            transactionId?: string;
-            fallbackToClientItems?: boolean;
-            billing?: BillingStatus;
-          }>(checkoutRes, 'Unable to initialize Paddle checkout.');
-
-          if (checkoutData.billing) {
-            onBillingUpdate(checkoutData.billing);
-          }
-          preCreatedTransactionId = checkoutData.transactionId;
-        } catch (err) {
-          // If the host is static-only (404/HTML or unreachable backend), fall back cleanly to client-side Paddle items checkout.
-          if (!(err instanceof ApiRequestError && err.isBackendUnavailable)) {
-            throw err;
-          }
-        }
-      }
-
       const prefillEmail =
         activeBilling.customerEmail || activeBilling.account?.email || undefined;
 
       await subscribeWithPaddle({
         email: prefillEmail,
         workspaceId: activeBilling.workspaceId,
-        transactionId: preCreatedTransactionId,
         onComplete: async ({ transactionId, customerEmail }) => {
           setSubmitting(false);
-          const resolvedTxnId = transactionId || preCreatedTransactionId;
           if (!hasBackend) {
             const next = saveStaticFallbackBilling({
               isSubscribed: true,
               planStatus: 'active',
-              lastTransactionId: resolvedTxnId ?? null,
+              lastTransactionId: transactionId || null,
               customerEmail: customerEmail || prefillEmail || null,
             });
             onBillingUpdate(next);
             setSuccessNote('Pro subscription active.');
             return;
           }
-          if (resolvedTxnId) {
+          if (transactionId) {
             await confirmTransactionWithServer(
-              resolvedTxnId,
+              transactionId,
               customerEmail || prefillEmail
             );
           } else {
